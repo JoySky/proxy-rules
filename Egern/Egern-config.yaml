@@ -429,6 +429,9 @@ widgets:
   - name: 订阅流量监控
     script_name: 订阅流量监控小组件
 modules:
+  - url: https://raw.githubusercontent.com/fmz200/wool_scripts/refs/heads/main/Surge/module/blockAds.module
+    update_interval: 86400
+    enabled: true
   - url: https://raw.githubusercontent.com/QingRex/LoonKissSurge/refs/heads/main/Surge/%E4%BA%AC%E4%B8%9C%E5%8E%BB%E5%B9%BF%E5%91%8A.sgmodule
     update_interval: 86400
     enabled: true
