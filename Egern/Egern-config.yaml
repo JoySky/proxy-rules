@@ -164,6 +164,10 @@ dns:
     - proxy_rule_set: { match: "https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Surge/OpenAI/OpenAI.list", value: GlobalDNS, update_interval: 86400 }
     - proxy_rule_set: { match: "https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Surge/Claude/Claude.list", value: GlobalDNS, update_interval: 86400 }
     - proxy_rule_set: { match: "https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Surge/Gemini/Gemini.list", value: GlobalDNS, update_interval: 86400 }
+    
+    # [其次匹配] 加密货币规则库与海外被墙大盘
+    - proxy_rule_set: { match: "https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Surge/Crypto/Crypto.list", value: GlobalDNS, update_interval: 86400 }
+    
     # 👇 新增：防 DNS 污染安全网，匹配境外顶级域名与被墙域名，强制走海外加密 DNS 解析
     - proxy_rule_set: { match: "https://raw.githubusercontent.com/Loyalsoldier/surge-rules/release/ruleset/tld-not-cn.txt", value: GlobalDNS, update_interval: 86400 }
     - proxy_rule_set: { match: "https://raw.githubusercontent.com/Loyalsoldier/surge-rules/release/ruleset/gfw.txt", value: GlobalDNS, update_interval: 86400 }
@@ -204,13 +208,26 @@ policy_groups:
   # === 2. AI 专属 ===
   - select:
       name: 🤖 AI 通道
-      icon: "https://raw.githubusercontent.com/Koolson/Qure/master/IconSet/Color/Bot.png"
+      icon: "https://raw.githubusercontent.com/Hawaiine/Oasisic-Icons/main/icons/AI/OpenAI/OpenAI.png"
       policies:
         - 🇯🇵 日本节点
         - 🇸🇬 新加坡节点
         - 🇺🇸 美国节点
         - 🇹🇼 台湾节点
         - 🇰🇷 韩国节点
+        
+  # === 2.1 🪙 加密货币 ===
+  - select:
+      name: 🪙 加密货币
+      icon: "https://raw.githubusercontent.com/Hawaiine/Oasisic-Icons/main/icons/Crypto/Cryptocurrency/Cryptocurrency.png"
+      policies:
+        - 🇹🇼 台湾节点
+        - 🇯🇵 日本节点
+        - 🇰🇷 韩国节点
+        - 🇭🇰 香港节点
+        - 🇸🇬 新加坡节点
+        - 🇺🇸 美国节点
+        - 🌍 其他节点
         
   # === 3. 终极主路由：区域故障转移 ===
   - fallback:
@@ -372,6 +389,9 @@ rules:
   - rule_set: { match: "https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Surge/OpenAI/OpenAI.list", policy: 🤖 AI 通道, update_interval: 86400 }
   - rule_set: { match: "https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Surge/Claude/Claude.list", policy: 🤖 AI 通道, update_interval: 86400 }
   - rule_set: { match: "https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Surge/Gemini/Gemini.list", policy: 🤖 AI 通道, update_interval: 86400 }
+  
+  # === 4.1 加密货币 规则集 (Blackmatrix7 独立精调版) ===
+  - rule_set: { match: "https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Surge/Crypto/Crypto.list", policy: 🪙 加密货币, update_interval: 86400 }
 
   # === 5. VIP 直通车 (金融机构、阿里、微信、测速 - 防风控绝对直连) ===
   # - rule_set: { match: "https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Surge/BOC/BOC.list", policy: DIRECT, update_interval: 86400 }
