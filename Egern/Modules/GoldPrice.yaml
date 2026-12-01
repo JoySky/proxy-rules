@@ -14,7 +14,7 @@ env_schema:
     default_value: 'glass'
   CHART_TARGET:
     name: 大尺寸 30 日走势图品种
-    description: 选择大号小组件底部展示的 30 日价格走势：intl_gold 国际黄金（默认）/ intl_silver 国际白银 / sh_gold 上海黄金 / sh_silver 上海白银
+    description: 选择大号小组件底部展示的 30 日走势：intl_gold 国际黄金（默认）/ intl_silver 国际白银 / sh_gold 上海黄金 / sh_silver 上海白银
     options: ["intl_gold", "intl_silver", "sh_gold", "sh_silver"]
     default_value: 'intl_gold'
   COLOR_MODE:
@@ -22,4 +22,9 @@ env_schema:
     description: 选择国际习惯（绿涨红跌）或国内习惯（红涨绿跌）
     options: ["intl", "cn"]
     default_value: 'intl'
-description: 实时展示国际黄金、国际白银、上海黄金、上海白银（元/克），含今日涨跌幅与近 30 日均价；大尺寸支持四选一近 30 日价格走势图，原生适配透明背景。
+  REFRESH_MIN:
+    name: 刷新间隔（分钟）
+    description: 控制刷新频率以节省电量与流量，默认 60 分钟；周末休市自动延长至 4 小时
+    options: ["30", "60", "120", "240"]
+    default_value: '60'
+description: 实时展示国际黄金、国际白银、上海黄金、上海白银（元/克）；中号大字 2×2 卡片，大号新增四选一近 30 日走势图（标注最高/均价/最低与当日高亮），适配透明背景。
