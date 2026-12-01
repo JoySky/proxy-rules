@@ -14,17 +14,12 @@ env_schema:
     default_value: 'glass'
   FX_TYPE:
     name: 人民币口径（cny 在岸 / cnh 离岸）
-    description: cny 在岸人民币中间/即期汇率（默认）；cnh 离岸人民币汇率
+    description: cny 在岸人民币即期汇率（默认）；cnh 离岸人民币汇率
     options: ["cny", "cnh"]
     default_value: 'cny'
-  COLOR_MODE:
-    name: 涨跌配色（intl 绿涨红跌 / cn 红涨绿跌）
-    description: 选择国际习惯（绿涨红跌）或国内习惯（红涨绿跌）
-    options: ["intl", "cn"]
-    default_value: 'intl'
   REFRESH_MIN:
     name: 刷新间隔（分钟）
     description: 控制自动刷新频率，默认 60 分钟；周末外汇休市自动延长至 4 小时
     options: ["30", "60", "120", "240"]
     default_value: '60'
-description: 实时展示美元、欧元、英镑、港币、100日元、1000韩元兑人民币汇率（中尺寸透明 Bento 磁贴，含日内涨跌幅）。
+description: 实时展示美元、欧元、英镑、港币、100日元、1000韩元兑人民币汇率（适配小、中、大及锁屏全尺寸，透明 Bento 磁贴，红涨绿跌）。
