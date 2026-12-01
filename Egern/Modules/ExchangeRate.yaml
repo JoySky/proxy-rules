@@ -1,0 +1,30 @@
+name: Egern「汇率行情」（透明版）
+scriptings:
+- generic:
+    name: exchange_rates_glass
+    script_url: https://你的仓库链接/exchange-rates-glass.js
+widgets:
+- name: 汇率行情（透明版）
+  script_name: exchange_rates_glass
+env_schema:
+  WIDGET_STYLE:
+    name: 样式（glass 透明 / classic 经典）
+    description: glass 透明（默认，根容器不设背景，磁贴半透明）；classic 深色渐变背景
+    options: ["glass", "classic"]
+    default_value: 'glass'
+  FX_TYPE:
+    name: 人民币口径（cny 在岸 / cnh 离岸）
+    description: cny 在岸人民币中间/即期汇率（默认）；cnh 离岸人民币汇率
+    options: ["cny", "cnh"]
+    default_value: 'cny'
+  COLOR_MODE:
+    name: 涨跌配色（intl 绿涨红跌 / cn 红涨绿跌）
+    description: 选择国际习惯（绿涨红跌）或国内习惯（红涨绿跌）
+    options: ["intl", "cn"]
+    default_value: 'intl'
+  REFRESH_MIN:
+    name: 刷新间隔（分钟）
+    description: 控制自动刷新频率，默认 60 分钟；周末外汇休市自动延长至 4 小时
+    options: ["30", "60", "120", "240"]
+    default_value: '60'
+description: 实时展示美元、欧元、英镑、港币、100日元、1000韩元兑人民币汇率（中尺寸透明 Bento 磁贴，含日内涨跌幅）。
