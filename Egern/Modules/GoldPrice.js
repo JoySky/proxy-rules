@@ -816,7 +816,7 @@ function buildMediumCard(item, theme) {
     alignItems: "start",
     justifyContent: "center",
     flex: 1,
-    height: 52,
+    height: 58,
     padding: [5, 9, 5, 9],
     gap: 2,
     borderRadius: 12,
@@ -1039,7 +1039,7 @@ function buildSingleTrendCard(item, theme) {
   const softColor = isGold ? theme.goldSoft : theme.silverSoft;
   const trend = item.trend;
   const series = trend && trend.series ? trend.series : [];
-  const chartHeight = 100;
+  const chartHeight = 118;
 
   if (series.length === 0) {
     return {
@@ -1345,7 +1345,7 @@ function buildMedium(items, updateHM, theme, refreshMin) {
               type: "stack",
               direction: "row",
               gap: 6,
-              height: 52,
+              height: 58,
               children: [
                 buildMediumCard(items.intl_gold, theme),
                 buildMediumCard(items.intl_silver, theme),
@@ -1355,7 +1355,7 @@ function buildMedium(items, updateHM, theme, refreshMin) {
               type: "stack",
               direction: "row",
               gap: 6,
-              height: 52,
+              height: 58,
               children: [
                 buildMediumCard(items.sh_gold, theme),
                 buildMediumCard(items.sh_silver, theme),
