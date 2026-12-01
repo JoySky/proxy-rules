@@ -1,4 +1,4 @@
-// 贵金属行情看板（Egern 透明玻璃版 v3）
+// 贵金属行情看板（Egern 透明玻璃版 v3.1 修复版）
 // - 默认中号：放大 2×2 报价卡片（国际黄金 / 国际白银 / 上海黄金 / 上海白银，元/克）
 // - 大号：收紧报价区，突出单品种近 30 日走势图（最高/均价/最低标记 + 当日黄色高亮）
 // - 资源克制：默认 60 分钟刷新（周末休市自动延长至 4 小时）+ 按需回退 + K 线本地缓存
@@ -94,8 +94,8 @@ function getTheme(style, colorMode) {
         dark: "rgba(255, 255, 255, 0.07)",
       },
       statBg: {
-        light: "rgba(0, 0, 0, 0.045)",
-        dark: "rgba(255, 255, 255, 0.065)",
+        light: "rgba(0, 0, 0, 0.05)",
+        dark: "rgba(255, 255, 255, 0.07)",
       },
       cardBorder: {
         light: "rgba(0, 0, 0, 0.07)",
@@ -282,7 +282,7 @@ async function httpGetText(ctx, url, referer, timeoutMs) {
   const headers = { "User-Agent": UA_MOBILE };
   if (referer) headers.Referer = referer;
   const resp = await ctx.http.get(url, {
-    timeout: timeoutMs || 8000,
+    timeout: timeoutMs || 5000,
     headers,
   });
   return await readText(resp);
@@ -300,7 +300,7 @@ async function fetchEastmoneyRealtime(ctx) {
       EM_UT +
       "&fields=f12,f13,f2,f3,f18&secids=" +
       secids;
-    const t = await httpGetText(ctx, url, "https://quote.eastmoney.com/", 7500);
+    const t = await httpGetText(ctx, url, "https://quote.eastmoney.com/", 4500);
     const j = JSON.parse(t);
     const diff = j && j.data ? j.data.diff : null;
     const list = Array.isArray(diff) ? diff : Object.values(diff || {});
@@ -329,7 +329,7 @@ async function fetchIp138Data(ctx) {
       ctx,
       PAGE_URL,
       "https://www.ip138.com/",
-      8000,
+      5000,
     );
     if (!html || html.length < 500) return { markets: {}, update: "" };
     const markets = {};
@@ -363,7 +363,7 @@ async function fetchFallbackFx(ctx) {
       ctx,
       "https://hq.sinajs.cn/list=fx_susdcnh",
       "https://finance.sina.com.cn/",
-      6000,
+      4000,
     );
     const m = t.match(/"([^"]+)"/);
     if (m && m[1]) {
@@ -378,7 +378,7 @@ async function fetchFallbackFx(ctx) {
       ctx,
       "https://query1.finance.yahoo.com/v8/finance/chart/CNY=X?range=5d&interval=1d",
       "https://finance.yahoo.com/",
-      6500,
+      4500,
     );
     const j = JSON.parse(t);
     const closes =
@@ -448,7 +448,7 @@ async function fetchEmKline(ctx, secid) {
       "&ut=" +
       EM_UT +
       "&fields1=f1,f2,f3,f4,f5,f6&fields2=f51,f52,f53,f54,f55,f56&klt=101&fqt=0&lmt=32&end=20500101";
-    const t = await httpGetText(ctx, url, "https://quote.eastmoney.com/", 7500);
+    const t = await httpGetText(ctx, url, "https://quote.eastmoney.com/", 4500);
     const j = JSON.parse(t);
     const lines = j && j.data && j.data.klines ? j.data.klines : null;
     if (!lines || lines.length < 5) return [];
@@ -479,7 +479,7 @@ async function fetchSinaKline(ctx, symbol, isGlobal) {
       ctx,
       url,
       "https://finance.sina.com.cn/",
-      7500,
+      4500,
     );
     const sIdx = t.indexOf("[");
     const eIdx = t.lastIndexOf("]");
@@ -506,7 +506,7 @@ async function fetchYahooKline(ctx, symbol) {
       "https://query1.finance.yahoo.com/v8/finance/chart/" +
       encodeURIComponent(symbol) +
       "?range=3mo&interval=1d";
-    const t = await httpGetText(ctx, url, "https://finance.yahoo.com/", 7500);
+    const t = await httpGetText(ctx, url, "https://finance.yahoo.com/", 4500);
     const j = JSON.parse(t);
     const res = j && j.chart && j.chart.result ? j.chart.result[0] : null;
     const ts = res && res.timestamp ? res.timestamp : [];
@@ -546,7 +546,7 @@ function convertAndTrimSeries(raw, converter) {
   return list.slice(-30);
 }
 
-async function fetchMetalSeries30(ctx, key, fx) {
+async function fetchMetalSeries30(ctx, key, fx, skipEm) {
   const { dateStr } = getBjtParts();
   const cacheKey = "pm_kline_v3_" + key;
   const cached = cacheRead(ctx, cacheKey);
@@ -566,26 +566,26 @@ async function fetchMetalSeries30(ctx, key, fx) {
   let result = [];
 
   if (key === "intl_gold") {
-    let raw = await fetchEmKline(ctx, "122.XAU");
-    if (raw.length < 5) raw = await fetchEmKline(ctx, "101.GC00Y");
+    let raw = skipEm ? [] : await fetchEmKline(ctx, "122.XAU");
+    if (!skipEm && raw.length < 5) raw = await fetchEmKline(ctx, "101.GC00Y");
     if (raw.length < 5) raw = await fetchSinaKline(ctx, "GC", true);
     if (raw.length < 5) raw = await fetchYahooKline(ctx, "GC=F");
     result = convertAndTrimSeries(raw, toCnyGramFromUsdOz);
   } else if (key === "intl_silver") {
-    let raw = await fetchEmKline(ctx, "122.XAG");
-    if (raw.length < 5) raw = await fetchEmKline(ctx, "101.SI00Y");
+    let raw = skipEm ? [] : await fetchEmKline(ctx, "122.XAG");
+    if (!skipEm && raw.length < 5) raw = await fetchEmKline(ctx, "101.SI00Y");
     if (raw.length < 5) raw = await fetchSinaKline(ctx, "SI", true);
     if (raw.length < 5) raw = await fetchYahooKline(ctx, "SI=F");
     result = convertAndTrimSeries(raw, toCnyGramFromUsdOz);
   } else if (key === "sh_gold") {
-    let raw = await fetchEmKline(ctx, "118.AU9999");
-    if (raw.length < 5) raw = await fetchEmKline(ctx, "118.AUTD");
-    if (raw.length < 5) raw = await fetchEmKline(ctx, "113.aum");
+    let raw = skipEm ? [] : await fetchEmKline(ctx, "118.AU9999");
+    if (!skipEm && raw.length < 5) raw = await fetchEmKline(ctx, "118.AUTD");
+    if (!skipEm && raw.length < 5) raw = await fetchEmKline(ctx, "113.aum");
     if (raw.length < 5) raw = await fetchSinaKline(ctx, "AU0", false);
     result = convertAndTrimSeries(raw, identity);
   } else {
-    let raw = await fetchEmKline(ctx, "118.AGTD");
-    if (raw.length < 5) raw = await fetchEmKline(ctx, "113.agm");
+    let raw = skipEm ? [] : await fetchEmKline(ctx, "118.AGTD");
+    if (!skipEm && raw.length < 5) raw = await fetchEmKline(ctx, "113.agm");
     if (raw.length < 5) raw = await fetchSinaKline(ctx, "AG0", false);
     result = convertAndTrimSeries(raw, normalizeShSilver);
   }
@@ -755,7 +755,7 @@ function buildHeader(theme, updateHM, compact) {
       {
         type: "text",
         text: "贵金属",
-        font: { size: compact ? 13.5 : 15.5, weight: "bold" },
+        font: { size: compact ? 13 : 15, weight: "bold" },
         textColor: theme.title,
         lineLimit: 1,
       },
@@ -796,8 +796,8 @@ function buildMediumCard(item, theme) {
     alignItems: "start",
     justifyContent: "center",
     flex: 1,
-    padding: [5.5, 9, 5.5, 9],
-    gap: 2.5,
+    padding: [6, 9, 6, 9],
+    gap: 2,
     borderRadius: 12,
     backgroundColor: cardBg,
     borderWidth: 0.5,
@@ -811,11 +811,11 @@ function buildMediumCard(item, theme) {
           {
             type: "image",
             src: "sf-symbol:circle.fill",
-            width: 5.5,
-            height: 5.5,
+            width: 5,
+            height: 5,
             color: dotColor,
           },
-          { type: "spacer", length: 4.5 },
+          { type: "spacer", length: 4 },
           {
             type: "text",
             text: item.title,
@@ -828,7 +828,7 @@ function buildMediumCard(item, theme) {
             type: "stack",
             direction: "row",
             alignItems: "center",
-            padding: [1, 4.5, 1, 4.5],
+            padding: [1, 4, 1, 4],
             borderRadius: 4,
             backgroundColor: badgeBg,
             children: [
@@ -860,7 +860,7 @@ function buildMediumCard(item, theme) {
           {
             type: "text",
             text: compactAvgText(item.avg30),
-            font: { size: 8.8, weight: "medium" },
+            font: { size: 9, weight: "medium" },
             textColor: theme.muted,
             minScale: 0.8,
             lineLimit: 1,
@@ -895,7 +895,7 @@ function buildCompactCard(item, theme, isSelected) {
     justifyContent: "center",
     flex: 1,
     padding: [4, 8, 4, 8],
-    gap: 1.5,
+    gap: 2,
     borderRadius: 10,
     backgroundColor: cardBg,
     borderWidth: isSelected ? 1 : 0.5,
@@ -909,15 +909,15 @@ function buildCompactCard(item, theme, isSelected) {
           {
             type: "image",
             src: "sf-symbol:circle.fill",
-            width: 4.5,
-            height: 4.5,
+            width: 5,
+            height: 5,
             color: dotColor,
           },
           { type: "spacer", length: 4 },
           {
             type: "text",
             text: item.title,
-            font: { size: 9.5, weight: "medium" },
+            font: { size: 10, weight: "medium" },
             textColor: theme.sub,
             lineLimit: 1,
           },
@@ -964,8 +964,8 @@ function buildStatTile(label, subLabel, valueText, valueColor, theme) {
     direction: "column",
     alignItems: "start",
     flex: 1,
-    padding: [4, 6.5, 4, 6.5],
-    gap: 1.5,
+    padding: [4, 7, 4, 7],
+    gap: 1,
     borderRadius: 8,
     backgroundColor: theme.statBg,
     children: [
@@ -985,7 +985,7 @@ function buildStatTile(label, subLabel, valueText, valueColor, theme) {
           {
             type: "text",
             text: subLabel || "",
-            font: { size: 7.8, weight: "medium" },
+            font: { size: 8, weight: "medium" },
             textColor: theme.muted,
             lineLimit: 1,
           },
@@ -1039,7 +1039,7 @@ function buildSingleTrendCard(item, theme) {
   const avgVal = trend.avg30;
   const span = max - min;
   const minBarH = 10;
-  const maxBarH = chartHeight - 10; // 预留顶部极值圆点标记空间
+  const maxBarH = chartHeight - 10;
   const bars = [];
 
   for (let i = 0; i < series.length; i++) {
@@ -1047,7 +1047,7 @@ function buildSingleTrendCard(item, theme) {
     const ratio = span > 0 ? (v - min) / span : 0.5;
     const h = Math.max(
       minBarH,
-      Math.round((minBarH + ratio * (maxBarH - minBarH)) * 10) / 10,
+      Math.round(minBarH + ratio * (maxBarH - minBarH)),
     );
     const isLast = i === series.length - 1;
     const isMax = i === trend.maxIdx;
@@ -1071,19 +1071,19 @@ function buildSingleTrendCard(item, theme) {
       colChildren.push({
         type: "image",
         src: "sf-symbol:circle.fill",
-        width: 3.8,
-        height: 3.8,
+        width: 4,
+        height: 4,
         color: dotColor,
       });
-      colChildren.push({ type: "spacer", length: 2.5 });
+      colChildren.push({ type: "spacer", length: 2 });
     }
 
     colChildren.push({
       type: "stack",
       direction: "row",
-      width: 5.5,
+      width: 5,
       height: h,
-      borderRadius: 2.5,
+      borderRadius: 2,
       backgroundColor: barColor,
       children: [{ type: "spacer" }],
     });
@@ -1151,8 +1151,8 @@ function buildSingleTrendCard(item, theme) {
             type: "stack",
             direction: "row",
             alignItems: "center",
-            padding: [1.5, 5.5, 1.5, 5.5],
-            borderRadius: 4.5,
+            padding: [2, 6, 2, 6],
+            borderRadius: 5,
             backgroundColor: chgBg,
             children: [
               {
@@ -1182,7 +1182,7 @@ function buildSingleTrendCard(item, theme) {
         type: "stack",
         direction: "row",
         alignItems: "end",
-        gap: 1.5,
+        gap: 2,
         height: chartHeight,
         children: bars,
       },
@@ -1243,7 +1243,7 @@ function buildSmall(items, updateHM, theme, refreshMin) {
       type: "stack",
       direction: "row",
       alignItems: "center",
-      padding: [3.5, 7, 3.5, 7],
+      padding: [4, 7, 4, 7],
       borderRadius: 7,
       backgroundColor: theme.cardBg,
       borderWidth: 0.5,
@@ -1306,7 +1306,7 @@ function buildMedium(items, updateHM, theme, refreshMin) {
         {
           type: "stack",
           direction: "column",
-          gap: 5.5,
+          gap: 6,
           children: [
             {
               type: "stack",
@@ -1344,7 +1344,7 @@ function buildLarge(items, updateHM, theme, chartTarget, refreshMin) {
       alignItems: "start",
       justifyContent: "start",
       padding: [0, 3, 0, 3],
-      gap: 6.5,
+      gap: 6,
       refreshAfter: nextRefreshISO(refreshMin),
       children: [
         buildHeader(theme, updateHM, false),
@@ -1419,7 +1419,11 @@ function errorWidget(msg, theme) {
   return withRootBg(
     {
       type: "widget",
+      direction: "column",
+      alignItems: "center",
+      justifyContent: "center",
       padding: 12,
+      gap: 6,
       children: [
         { type: "spacer" },
         {
@@ -1429,7 +1433,6 @@ function errorWidget(msg, theme) {
           height: 22,
           color: theme.down,
         },
-        { type: "spacer", length: 6 },
         {
           type: "text",
           text: "贵金属数据暂不可用",
@@ -1441,10 +1444,11 @@ function errorWidget(msg, theme) {
           text: msg || "请稍后刷新",
           font: { size: 11 },
           textColor: theme.sub,
+          lineLimit: 2,
         },
         { type: "spacer" },
       ],
-      refreshAfter: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
+      refreshAfter: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
     },
     theme,
   );
@@ -1454,4 +1458,79 @@ export default async function (ctx) {
   const env = (ctx && ctx.env) || {};
   const style = String(env.WIDGET_STYLE || "glass").toLowerCase();
   const chartTarget = String(env.CHART_TARGET || "intl_gold").toLowerCase();
-  const colorMode = String(env.COLOR_MODE || "intl").toLower
+  const colorMode = String(env.COLOR_MODE || "intl").toLowerCase();
+  const refreshMin = toNum(env.REFRESH_MIN) || 60;
+  const family = (ctx && ctx.widgetFamily) || "systemMedium";
+  const theme = getTheme(style, colorMode);
+
+  try {
+    // 1. 优先仅发 1 次轻量批量实时请求；仅在缺失品种或汇率时才回退抓取 ip138
+    const emMap = await fetchEastmoneyRealtime(ctx);
+    const skipEmKline = Object.keys(emMap).length === 0;
+    let ipData = { markets: {}, update: "" };
+    if (!hasCompleteEmRealtime(emMap)) {
+      ipData = await fetchIp138Data(ctx);
+    }
+
+    const fx = await resolveFx(ctx, emMap, ipData.markets);
+
+    // 2. 按尺寸克制拉取 30 日 K 线（小号/锁屏不拉 K 线；中/大号自动走 6 小时本地缓存）
+    const needKline =
+      family !== "systemSmall" && family !== "accessoryInline";
+    let sIG = [];
+    let sIS = [];
+    let sSG = [];
+    let sSS = [];
+
+    if (needKline) {
+      [sIG, sIS, sSG, sSS] = await Promise.all([
+        fetchMetalSeries30(ctx, "intl_gold", fx, skipEmKline),
+        fetchMetalSeries30(ctx, "intl_silver", fx, skipEmKline),
+        fetchMetalSeries30(ctx, "sh_gold", fx, skipEmKline),
+        fetchMetalSeries30(ctx, "sh_silver", fx, skipEmKline),
+      ]);
+    }
+
+    const items = {
+      intl_gold: resolveMetalItem("intl_gold", emMap, ipData.markets, fx, sIG),
+      intl_silver: resolveMetalItem(
+        "intl_silver",
+        emMap,
+        ipData.markets,
+        fx,
+        sIS,
+      ),
+      sh_gold: resolveMetalItem("sh_gold", emMap, ipData.markets, fx, sSG),
+      sh_silver: resolveMetalItem("sh_silver", emMap, ipData.markets, fx, sSS),
+    };
+
+    if (
+      items.intl_gold.price === null &&
+      items.intl_silver.price === null &&
+      items.sh_gold.price === null &&
+      items.sh_silver.price === null
+    ) {
+      return errorWidget("行情数据为空", theme);
+    }
+
+    const updateHM = ipData.update
+      ? ipData.update.slice(11, 16)
+      : formatNowHM();
+
+    if (family === "systemSmall") {
+      return buildSmall(items, updateHM, theme, refreshMin);
+    }
+    if (family === "accessoryInline") {
+      return buildInline(items, refreshMin);
+    }
+    if (family === "systemLarge" || family === "systemExtraLarge") {
+      return buildLarge(items, updateHM, theme, chartTarget, refreshMin);
+    }
+
+    return buildMedium(items, updateHM, theme, refreshMin);
+  } catch (e) {
+    const errMsg = e && e.message ? e.message : String(e);
+    console.log("【贵金属】异常: " + errMsg);
+    return errorWidget(errMsg, theme);
+  }
+}
