@@ -1,0 +1,25 @@
+name: Egern「贵金属看板」（透明版）
+scriptings:
+- generic:
+    name: precious_metals_glass
+    script_url: https://你的仓库链接/precious-metals-glass.js
+widgets:
+- name: 贵金属看板（透明版）
+  script_name: precious_metals_glass
+env_schema:
+  WIDGET_STYLE:
+    name: 样式（glass 透明 / classic 经典）
+    description: glass 透明（默认，根容器不设背景，磁贴卡片半透明）；classic 深色渐变背景
+    options: ["glass", "classic"]
+    default_value: 'glass'
+  CHART_MODE:
+    name: 大尺寸走势图（both 双图 / gold 黄金 / silver 白银）
+    description: 仅在大号小组件生效；both 同时展示国际金银双 30 日走势，gold/silver 为单品种大图
+    options: ["both", "gold", "silver"]
+    default_value: 'both'
+  COLOR_MODE:
+    name: 涨跌配色（intl 绿涨红跌 / cn 红涨绿跌）
+    description: 选择国际习惯（绿涨红跌）或国内习惯（红涨绿跌）
+    options: ["intl", "cn"]
+    default_value: 'intl'
+description: 实时展示国际黄金、国际白银、上海黄金、上海白银（人民币/克）；中号 2×2 磁贴卡片，大号新增近 30 日价格走势图，原生适配透明背景。
