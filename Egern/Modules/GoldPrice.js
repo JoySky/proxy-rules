@@ -1330,8 +1330,8 @@ function buildMedium(items, updateHM, theme, refreshMin) {
       type: "widget",
       direction: "column",
       alignItems: "start",
-      justifyContent: "start",
-      padding: [0, 2, 0, 2],
+      justifyContent: "center",
+      padding: [4, 2, 0, 2],
       gap: 6,
       refreshAfter: nextRefreshISO(refreshMin),
       children: [
@@ -1376,8 +1376,8 @@ function buildLarge(items, updateHM, theme, chartTarget, refreshMin) {
       type: "widget",
       direction: "column",
       alignItems: "start",
-      justifyContent: "start",
-      padding: [0, 2, 0, 2],
+      justifyContent: "center",
+      padding: [4, 2, 0, 2],
       gap: 6,
       refreshAfter: nextRefreshISO(refreshMin),
       children: [
