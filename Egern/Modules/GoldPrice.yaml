@@ -2,7 +2,7 @@ name: Egern「贵金属看板」（透明版）
 scriptings:
 - generic:
     name: precious_metals_glass
-    script_url: https://你的仓库链接/precious-metals-glass.js
+    script_url: https://raw.githubusercontent.com/JoySky/proxy-rules/refs/heads/main/Egern/Modules/GoldPrice.js
 widgets:
 - name: 贵金属看板（透明版）
   script_name: precious_metals_glass
