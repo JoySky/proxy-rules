@@ -1,7 +1,7 @@
-// 贵金属行情看板（Egern 透明玻璃版 v3.1 修复版）
-// - 默认中号：放大 2×2 报价卡片（国际黄金 / 国际白银 / 上海黄金 / 上海白银，元/克）
-// - 大号：收紧报价区，突出单品种近 30 日走势图（最高/均价/最低标记 + 当日黄色高亮）
-// - 资源克制：默认 60 分钟刷新（周末休市自动延长至 4 小时）+ 按需回退 + K 线本地缓存
+// 贵金属行情看板（Egern 透明玻璃版 v3.2 比例修正版）
+// - 锁定标题栏与各分区精确高度，解决标题栏过高、中号价格偏小、大号走势重叠问题
+// - 保留：最高 / 最低 / 均价 / 当日黄色高亮标记
+// - 资源克制：默认 60 分钟刷新（周末休市自动延长至 4 小时）+ 按需回退 + K 线 6 小时缓存
 
 const PAGE_URL = "https://www.ip138.com/gold/";
 const EM_UT = "fa5fd1943c7b386f172d6893dbfba10b";
@@ -51,8 +51,8 @@ function getTheme(style, colorMode) {
     return {
       isGlass: true,
       title: { light: "#1C1C1E", dark: "#FFFFFF" },
-      sub: { light: "#52525B", dark: "#EBEBF5B8" },
-      muted: { light: "#8E8E93", dark: "#EBEBF570" },
+      sub: { light: "#52525B", dark: "#EBEBF5CC" },
+      muted: { light: "#8E8E93", dark: "#EBEBF575" },
       gold: { light: "#A87300", dark: "#FFD60A" },
       todayYellow: { light: "#C98A00", dark: "#FFD60A" },
       goldSoft: {
@@ -115,7 +115,7 @@ function getTheme(style, colorMode) {
   return {
     isGlass: false,
     title: "#FFFFFF",
-    sub: "#CBD5E1",
+    sub: "#E2E8F0",
     muted: "#94A3B8",
     gold: "#FFD60A",
     todayYellow: "#FFD60A",
@@ -193,7 +193,6 @@ function calcDiffPct(curr, base) {
 
 function normalizeShSilver(v) {
   if (v === null) return null;
-  // 金交所 Ag(T+D) 与上期所沪银为 元/千克，换算为 元/克
   return v > 200 ? v / 1000 : v;
 }
 
@@ -201,14 +200,13 @@ function getBjtParts() {
   const d = new Date(Date.now() + 8 * 3600 * 1000);
   return {
     dateStr: d.toISOString().slice(0, 10),
-    day: d.getUTCDay(), // 0 周日, 6 周六
+    day: d.getUTCDay(),
     hour: d.getUTCHours(),
   };
 }
 
 function isMarketClosedWeekend() {
   const { day, hour } = getBjtParts();
-  // 周六 06:00 ~ 周一 06:00（北京时间）国际与国内贵金属均休市
   if (day === 0) return true;
   if (day === 6 && hour >= 6) return true;
   if (day === 1 && hour < 6) return true;
@@ -233,7 +231,7 @@ function formatDateMD(str) {
   return str.slice(5, 10);
 }
 
-// ==================== 本地轻量缓存（降低重复请求） ====================
+// ==================== 本地轻量缓存 ====================
 
 function cacheRead(ctx, key) {
   try {
@@ -739,39 +737,61 @@ function resolveMetalItem(key, emMap, ipMarkets, fx, rawSeries) {
 // ==================== 3. UI 组件构建 ====================
 
 function buildHeader(theme, updateHM, compact) {
+  const rightChildren = compact
+    ? [
+        {
+          type: "text",
+          text: updateHM,
+          font: { size: 9.5, weight: "medium" },
+          textColor: theme.muted,
+          lineLimit: 1,
+        },
+      ]
+    : [
+        {
+          type: "text",
+          text: "元/克",
+          font: { size: 11, weight: "bold" },
+          textColor: theme.sub,
+          lineLimit: 1,
+        },
+        {
+          type: "text",
+          text: " · " + updateHM,
+          font: { size: 10, weight: "medium" },
+          textColor: theme.muted,
+          lineLimit: 1,
+        },
+      ];
+
   return {
     type: "stack",
     direction: "row",
     alignItems: "center",
+    height: compact ? 18 : 20,
     children: [
       {
         type: "image",
         src: "sf-symbol:sparkles",
-        width: compact ? 12 : 14,
-        height: compact ? 12 : 14,
+        width: compact ? 12 : 13,
+        height: compact ? 12 : 13,
         color: theme.gold,
       },
       { type: "spacer", length: 5 },
       {
         type: "text",
-        text: "贵金属",
-        font: { size: compact ? 13 : 15, weight: "bold" },
+        text: compact ? "贵金属" : "贵金属行情",
+        font: { size: compact ? 13 : 14.5, weight: "bold" },
         textColor: theme.title,
         lineLimit: 1,
       },
       { type: "spacer" },
-      {
-        type: "text",
-        text: (compact ? "" : "元/克 · ") + updateHM,
-        font: { size: compact ? 9 : 10, weight: "medium" },
-        textColor: theme.muted,
-        lineLimit: 1,
-      },
+      ...rightChildren,
     ],
   };
 }
 
-// 中号卡片：放大价格字体，比例舒展协调
+// 中号卡片：锁定 52pt 高度，实时单价放大至 22pt 粗体，上下行间距清晰
 function buildMediumCard(item, theme) {
   const isGold = item.kind === "gold";
   const priceColor = isGold ? theme.gold : theme.silver;
@@ -796,7 +816,8 @@ function buildMediumCard(item, theme) {
     alignItems: "start",
     justifyContent: "center",
     flex: 1,
-    padding: [6, 9, 6, 9],
+    height: 52,
+    padding: [5, 9, 5, 9],
     gap: 2,
     borderRadius: 12,
     backgroundColor: cardBg,
@@ -807,6 +828,7 @@ function buildMediumCard(item, theme) {
         type: "stack",
         direction: "row",
         alignItems: "center",
+        height: 15,
         children: [
           {
             type: "image",
@@ -828,14 +850,14 @@ function buildMediumCard(item, theme) {
             type: "stack",
             direction: "row",
             alignItems: "center",
-            padding: [1, 4, 1, 4],
+            padding: [1, 5, 1, 5],
             borderRadius: 4,
             backgroundColor: badgeBg,
             children: [
               {
                 type: "text",
                 text: hasPct ? pctText(item.todayPct) : "--",
-                font: { size: 9, weight: "semibold" },
+                font: { size: 9.5, weight: "semibold" },
                 textColor: badgeColor,
                 lineLimit: 1,
               },
@@ -847,22 +869,23 @@ function buildMediumCard(item, theme) {
         type: "stack",
         direction: "row",
         alignItems: "end",
+        height: 25,
         children: [
           {
             type: "text",
             text: priceText(item.price),
-            font: { size: 20, weight: "bold" },
+            font: { size: 22, weight: "bold" },
             textColor: priceColor,
-            minScale: 0.72,
+            minScale: 0.78,
             lineLimit: 1,
           },
           { type: "spacer" },
           {
             type: "text",
             text: compactAvgText(item.avg30),
-            font: { size: 9, weight: "medium" },
+            font: { size: 9.5, weight: "medium" },
             textColor: theme.muted,
-            minScale: 0.8,
+            minScale: 0.85,
             lineLimit: 1,
           },
         ],
@@ -871,7 +894,7 @@ function buildMediumCard(item, theme) {
   };
 }
 
-// 大号顶部紧凑卡片：缩小占比，把空间让给 30 日走势图
+// 大号顶部紧凑卡片：锁定 43pt 高度，为底部走势图留出充足空间
 function buildCompactCard(item, theme, isSelected) {
   const isGold = item.kind === "gold";
   const priceColor = isGold ? theme.gold : theme.silver;
@@ -894,8 +917,9 @@ function buildCompactCard(item, theme, isSelected) {
     alignItems: "start",
     justifyContent: "center",
     flex: 1,
+    height: 43,
     padding: [4, 8, 4, 8],
-    gap: 2,
+    gap: 1,
     borderRadius: 10,
     backgroundColor: cardBg,
     borderWidth: isSelected ? 1 : 0.5,
@@ -905,12 +929,13 @@ function buildCompactCard(item, theme, isSelected) {
         type: "stack",
         direction: "row",
         alignItems: "center",
+        height: 13,
         children: [
           {
             type: "image",
             src: "sf-symbol:circle.fill",
-            width: 5,
-            height: 5,
+            width: 4,
+            height: 4,
             color: dotColor,
           },
           { type: "spacer", length: 4 },
@@ -935,20 +960,21 @@ function buildCompactCard(item, theme, isSelected) {
         type: "stack",
         direction: "row",
         alignItems: "end",
+        height: 20,
         children: [
           {
             type: "text",
             text: priceText(item.price),
-            font: { size: 14.5, weight: "bold" },
+            font: { size: 15.5, weight: "bold" },
             textColor: priceColor,
-            minScale: 0.72,
+            minScale: 0.78,
             lineLimit: 1,
           },
           { type: "spacer" },
           {
             type: "text",
             text: compactAvgText(item.avg30),
-            font: { size: 8, weight: "medium" },
+            font: { size: 8.5, weight: "medium" },
             textColor: theme.muted,
             lineLimit: 1,
           },
@@ -963,7 +989,9 @@ function buildStatTile(label, subLabel, valueText, valueColor, theme) {
     type: "stack",
     direction: "column",
     alignItems: "start",
+    justifyContent: "center",
     flex: 1,
+    height: 36,
     padding: [4, 7, 4, 7],
     gap: 1,
     borderRadius: 8,
@@ -973,6 +1001,7 @@ function buildStatTile(label, subLabel, valueText, valueColor, theme) {
         type: "stack",
         direction: "row",
         alignItems: "center",
+        height: 11,
         children: [
           {
             type: "text",
@@ -996,7 +1025,7 @@ function buildStatTile(label, subLabel, valueText, valueColor, theme) {
         text: valueText,
         font: { size: 11.5, weight: "bold" },
         textColor: valueColor,
-        minScale: 0.78,
+        minScale: 0.8,
         lineLimit: 1,
       },
     ],
@@ -1010,7 +1039,7 @@ function buildSingleTrendCard(item, theme) {
   const softColor = isGold ? theme.goldSoft : theme.silverSoft;
   const trend = item.trend;
   const series = trend && trend.series ? trend.series : [];
-  const chartHeight = 104;
+  const chartHeight = 100;
 
   if (series.length === 0) {
     return {
@@ -1018,7 +1047,8 @@ function buildSingleTrendCard(item, theme) {
       direction: "column",
       alignItems: "center",
       justifyContent: "center",
-      padding: [24, 10, 24, 10],
+      height: 196,
+      padding: [16, 10, 16, 10],
       borderRadius: 13,
       backgroundColor: theme.cardBg,
       borderWidth: 0.5,
@@ -1054,7 +1084,7 @@ function buildSingleTrendCard(item, theme) {
     const isMin = i === trend.minIdx;
     const isAboveAvg = avgVal !== null && v >= avgVal;
 
-    // 当日柱体固定黄色高亮；其余柱体以 30 日均价为界分深浅两档
+    // 保留：当日柱体黄色高亮，极值圆点标记最高/最低/当日
     const barColor = isLast
       ? theme.todayYellow
       : isAboveAvg
@@ -1125,11 +1155,12 @@ function buildSingleTrendCard(item, theme) {
     borderWidth: 0.5,
     borderColor: theme.cardBorder,
     children: [
-      // 走势标题行
+      // 走势标题行（锁定 18pt 高度，杜绝与下方统计栏重叠）
       {
         type: "stack",
         direction: "row",
         alignItems: "center",
+        height: 18,
         children: [
           {
             type: "image",
@@ -1142,7 +1173,7 @@ function buildSingleTrendCard(item, theme) {
           {
             type: "text",
             text: item.title + " · 近30日走势",
-            font: { size: 12, weight: "semibold" },
+            font: { size: 11.5, weight: "semibold" },
             textColor: theme.title,
             lineLimit: 1,
           },
@@ -1151,8 +1182,8 @@ function buildSingleTrendCard(item, theme) {
             type: "stack",
             direction: "row",
             alignItems: "center",
-            padding: [2, 6, 2, 6],
-            borderRadius: 5,
+            padding: [1, 5, 1, 5],
+            borderRadius: 4,
             backgroundColor: chgBg,
             children: [
               {
@@ -1166,18 +1197,19 @@ function buildSingleTrendCard(item, theme) {
           },
         ],
       },
-      // 最高 / 均价 / 最低 独立标记栏
+      // 最高 / 均价 / 最低 独立标记栏（锁定 36pt 高度）
       {
         type: "stack",
         direction: "row",
         gap: 5,
+        height: 36,
         children: [
           buildStatTile("最高", trend.maxDate, priceText(max), theme.up, theme),
           buildStatTile("均价", "30日", priceText(avgVal), theme.title, theme),
           buildStatTile("最低", trend.minDate, priceText(min), theme.down, theme),
         ],
       },
-      // 30日大尺寸柱状走势
+      // 30日大尺寸柱状走势（锁定 100pt 高度）
       {
         type: "stack",
         direction: "row",
@@ -1186,11 +1218,12 @@ function buildSingleTrendCard(item, theme) {
         height: chartHeight,
         children: bars,
       },
-      // 底部日期轴 + 当日黄色图例
+      // 底部日期轴 + 当日黄色图例（锁定 14pt 高度）
       {
         type: "stack",
         direction: "row",
         alignItems: "center",
+        height: 14,
         children: [
           {
             type: "text",
@@ -1243,7 +1276,8 @@ function buildSmall(items, updateHM, theme, refreshMin) {
       type: "stack",
       direction: "row",
       alignItems: "center",
-      padding: [4, 7, 4, 7],
+      height: 24,
+      padding: [3, 7, 3, 7],
       borderRadius: 7,
       backgroundColor: theme.cardBg,
       borderWidth: 0.5,
@@ -1260,9 +1294,9 @@ function buildSmall(items, updateHM, theme, refreshMin) {
         {
           type: "text",
           text: priceText(item.price),
-          font: { size: 11.5, weight: "bold" },
+          font: { size: 12, weight: "bold" },
           textColor: color,
-          minScale: 0.75,
+          minScale: 0.78,
           lineLimit: 1,
         },
       ],
@@ -1284,7 +1318,6 @@ function buildSmall(items, updateHM, theme, refreshMin) {
         row(items.intl_silver),
         row(items.sh_gold),
         row(items.sh_silver),
-        { type: "spacer" },
       ],
     },
     theme,
@@ -1299,7 +1332,7 @@ function buildMedium(items, updateHM, theme, refreshMin) {
       alignItems: "start",
       justifyContent: "start",
       padding: [0, 2, 0, 2],
-      gap: 5,
+      gap: 6,
       refreshAfter: nextRefreshISO(refreshMin),
       children: [
         buildHeader(theme, updateHM, false),
@@ -1312,6 +1345,7 @@ function buildMedium(items, updateHM, theme, refreshMin) {
               type: "stack",
               direction: "row",
               gap: 6,
+              height: 52,
               children: [
                 buildMediumCard(items.intl_gold, theme),
                 buildMediumCard(items.intl_silver, theme),
@@ -1321,6 +1355,7 @@ function buildMedium(items, updateHM, theme, refreshMin) {
               type: "stack",
               direction: "row",
               gap: 6,
+              height: 52,
               children: [
                 buildMediumCard(items.sh_gold, theme),
                 buildMediumCard(items.sh_silver, theme),
@@ -1328,7 +1363,6 @@ function buildMedium(items, updateHM, theme, refreshMin) {
             },
           ],
         },
-        { type: "spacer" },
       ],
     },
     theme,
@@ -1343,7 +1377,7 @@ function buildLarge(items, updateHM, theme, chartTarget, refreshMin) {
       direction: "column",
       alignItems: "start",
       justifyContent: "start",
-      padding: [0, 3, 0, 3],
+      padding: [0, 2, 0, 2],
       gap: 6,
       refreshAfter: nextRefreshISO(refreshMin),
       children: [
@@ -1357,6 +1391,7 @@ function buildLarge(items, updateHM, theme, chartTarget, refreshMin) {
               type: "stack",
               direction: "row",
               gap: 6,
+              height: 43,
               children: [
                 buildCompactCard(
                   items.intl_gold,
@@ -1374,6 +1409,7 @@ function buildLarge(items, updateHM, theme, chartTarget, refreshMin) {
               type: "stack",
               direction: "row",
               gap: 6,
+              height: 43,
               children: [
                 buildCompactCard(
                   items.sh_gold,
@@ -1390,7 +1426,6 @@ function buildLarge(items, updateHM, theme, chartTarget, refreshMin) {
           ],
         },
         buildSingleTrendCard(items[targetKey], theme),
-        { type: "spacer" },
       ],
     },
     theme,
@@ -1425,7 +1460,6 @@ function errorWidget(msg, theme) {
       padding: 12,
       gap: 6,
       children: [
-        { type: "spacer" },
         {
           type: "image",
           src: "sf-symbol:exclamationmark.triangle.fill",
@@ -1446,7 +1480,6 @@ function errorWidget(msg, theme) {
           textColor: theme.sub,
           lineLimit: 2,
         },
-        { type: "spacer" },
       ],
       refreshAfter: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
     },
@@ -1464,7 +1497,6 @@ export default async function (ctx) {
   const theme = getTheme(style, colorMode);
 
   try {
-    // 1. 优先仅发 1 次轻量批量实时请求；仅在缺失品种或汇率时才回退抓取 ip138
     const emMap = await fetchEastmoneyRealtime(ctx);
     const skipEmKline = Object.keys(emMap).length === 0;
     let ipData = { markets: {}, update: "" };
@@ -1474,7 +1506,6 @@ export default async function (ctx) {
 
     const fx = await resolveFx(ctx, emMap, ipData.markets);
 
-    // 2. 按尺寸克制拉取 30 日 K 线（小号/锁屏不拉 K 线；中/大号自动走 6 小时本地缓存）
     const needKline =
       family !== "systemSmall" && family !== "accessoryInline";
     let sIG = [];
