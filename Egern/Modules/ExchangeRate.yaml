@@ -2,7 +2,7 @@ name: Egern「汇率行情」（透明版）
 scriptings:
 - generic:
     name: exchange_rates_glass
-    script_url: https://你的仓库链接/exchange-rates-glass.js
+    script_url: https://raw.githubusercontent.com/JoySky/proxy-rules/refs/heads/main/Egern/Modules/ExchangeRate.js
 widgets:
 - name: 汇率行情（透明版）
   script_name: exchange_rates_glass
