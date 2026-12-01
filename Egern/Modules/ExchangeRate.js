@@ -1,9 +1,14 @@
-// 汇率行情看板（Egern 透明玻璃版 · 精简加固）
+// 汇率行情看板（Egern 透明玻璃版 · 精简全尺寸）
+// - 支持尺寸：小号（紧凑单列）/ 中号（3×2磁贴）/ 大号（全宽单列卡片）/ 锁屏组件
+// - 实时数据：优先新浪外汇实时行情，异常自动回退 open.er-api / exchangerate-api
+// - 样式参数：WIDGET_STYLE (glass 透明 / classic 经典)、FX_TYPE (cny 在岸 / cnh 离岸)、REFRESH_MIN
+
 const UA_MOBILE =
   "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1";
 
 function getTheme(style) {
   const isGlass = style !== "classic";
+
   if (isGlass) {
     return {
       isGlass: true,
@@ -28,6 +33,7 @@ function getTheme(style) {
       },
     };
   }
+
   return {
     isGlass: false,
     title: "#FFFFFF",
@@ -74,51 +80,67 @@ function plainRateText(v) {
   return v === null || !Number.isFinite(v) ? "--" : round2(v).toFixed(2);
 }
 
-function nextRefreshISO(refreshMin) {
+function isMarketClosedWeekend() {
   const d = new Date(Date.now() + 8 * 3600 * 1000);
   const day = d.getUTCDay();
   const hour = d.getUTCHours();
-  const closed =
-    day === 0 || (day === 6 && hour >= 6) || (day === 1 && hour < 6);
+  if (day === 0) return true;
+  if (day === 6 && hour >= 6) return true;
+  if (day === 1 && hour < 6) return true;
+  return false;
+}
+
+function nextRefreshISO(refreshMin) {
   const baseMin = Math.max(15, Math.min(360, refreshMin || 60));
-  const finalMin = closed ? Math.max(baseMin, 240) : baseMin;
+  const finalMin = isMarketClosedWeekend() ? Math.max(baseMin, 240) : baseMin;
   return new Date(Date.now() + finalMin * 60 * 1000).toISOString();
 }
 
 function formatNowHM() {
   const d = new Date();
-  return (
-    String(d.getHours()).padStart(2, "0") +
-    ":" +
-    String(d.getMinutes()).padStart(2, "0")
-  );
+  const h = String(d.getHours()).padStart(2, "0");
+  const m = String(d.getMinutes()).padStart(2, "0");
+  return h + ":" + m;
 }
 
 async function readText(resp) {
   try {
     if (!resp) return "";
     if (typeof resp === "string") return resp;
-    if (typeof resp.text === "function") return await resp.text();
+    if (typeof resp.text === "function") {
+      const t = await resp.text();
+      if (typeof t === "string") return t;
+    }
     if (typeof resp.body === "string") return resp.body;
+    if (resp.body && typeof resp.body.text === "function") {
+      const t2 = await resp.body.text();
+      if (typeof t2 === "string") return t2;
+    }
     if (typeof resp.data === "string") return resp.data;
   } catch (e) {}
   return "";
 }
 
-async function readJson(resp) {
-  try {
-    if (!resp) return null;
-    if (typeof resp.json === "function") return await resp.json();
-    const t = await readText(resp);
-    return t ? JSON.parse(t) : null;
-  } catch (e) {
-    return null;
-  }
+async function httpGetText(ctx, url, referer, timeoutMs) {
+  const headers = { "User-Agent": UA_MOBILE };
+  if (referer) headers.Referer = referer;
+  const resp = await ctx.http.get(url, {
+    timeout: timeoutMs || 5000,
+    headers,
+  });
+  return await readText(resp);
 }
 
-// ==================== 并发数据源 ====================
+// ==================== 1. 新浪实时外汇（主数据源） ====================
 
-async function fetchSinaFx(ctx) {
+function parseSinaFxPrice(rawStr) {
+  if (!rawStr) return null;
+  const p = rawStr.split(",");
+  const price = toNum(p[1]) || toNum(p[8]);
+  return price !== null && price > 0 ? price : null;
+}
+
+async function fetchSinaFxMap(ctx) {
   const out = {};
   try {
     const codes = [
@@ -130,40 +152,39 @@ async function fetchSinaFx(ctx) {
       "fx_sjpycny",
       "fx_skrwcny",
     ];
-    const resp = await ctx.http.get(
-      "https://hq.sinajs.cn/list=" + codes.join(","),
-      {
-        timeout: 3500,
-        headers: {
-          "User-Agent": UA_MOBILE,
-          Referer: "https://finance.sina.com.cn/",
-        },
-      },
+    const url = "https://hq.sinajs.cn/list=" + codes.join(",");
+    const text = await httpGetText(
+      ctx,
+      url,
+      "https://finance.sina.com.cn/",
+      4500,
     );
-    const text = await readText(resp);
     const re = /hq_str_(fx_s[a-z]+)="([^"]+)"/g;
     let m;
     while ((m = re.exec(text)) !== null) {
-      const p = m[2].split(",");
-      const v = toNum(p[1]) || toNum(p[8]);
-      if (v !== null && v > 0) out[m[1]] = v;
+      const price = parseSinaFxPrice(m[2]);
+      if (price !== null) out[m[1]] = price;
     }
-  } catch (e) {}
+  } catch (e) {
+    console.log("【汇率】新浪外汇请求失败");
+  }
   return out;
 }
 
-async function fetchErApi(ctx) {
+// ==================== 2. 备用外汇（open.er-api / exchangerate-api） ====================
+
+async function fetchBackupRates(ctx) {
   const urls = [
-    "https://api.exchangerate-api.com/v4/latest/USD",
     "https://open.er-api.com/v6/latest/USD",
+    "https://api.exchangerate-api.com/v4/latest/USD",
   ];
   for (let i = 0; i < urls.length; i++) {
     try {
-      const resp = await ctx.http.get(urls[i], { timeout: 4000 });
-      const j = await readJson(resp);
+      const t = await httpGetText(ctx, urls[i], "", 4500);
+      const j = JSON.parse(t);
       const r = j && j.rates ? j.rates : null;
-      const cny = r ? toNum(r.CNY) : null;
-      if (cny && cny > 0) {
+      if (r && toNum(r.CNY) > 0) {
+        const cny = toNum(r.CNY);
         return {
           USD: cny,
           EUR: toNum(r.EUR) > 0 ? cny / toNum(r.EUR) : null,
@@ -180,22 +201,19 @@ async function fetchErApi(ctx) {
 
 function validRange(code, val) {
   if (val === null || val === undefined || !Number.isFinite(val)) return false;
-  if (code === "USD") return val > 5 && val < 10;
-  if (code === "EUR") return val > 5.5 && val < 12;
-  if (code === "GBP") return val > 6.5 && val < 14;
+  if (code === "USD") return val > 5.0 && val < 10.0;
+  if (code === "EUR") return val > 5.5 && val < 12.0;
+  if (code === "GBP") return val > 6.5 && val < 14.0;
   if (code === "HKD") return val > 0.6 && val < 1.5;
-  if (code === "JPY") return val > 2 && val < 10;
-  if (code === "KRW") return val > 2 && val < 10;
+  if (code === "JPY") return val > 2.0 && val < 10.0;
+  if (code === "KRW") return val > 2.0 && val < 10.0;
   return val > 0;
 }
 
 async function resolveAllRates(ctx, fxType) {
-  const [sina, backup] = await Promise.all([
-    fetchSinaFx(ctx),
-    fetchErApi(ctx),
-  ]);
-
+  const sina = await fetchSinaFxMap(ctx);
   const useCnh = fxType === "cnh";
+
   const sUsdCny = sina.fx_susdcny !== undefined ? sina.fx_susdcny : null;
   const sUsdCnh = sina.fx_susdcnh !== undefined ? sina.fx_susdcnh : null;
 
@@ -204,56 +222,88 @@ async function resolveAllRates(ctx, fxType) {
     cnhRatio = sUsdCnh / sUsdCny;
   }
 
-  const norm = (raw, threshold, mult, applyRatio) => {
+  const normalize = (raw, scaleThreshold, multiplier, applyRatio) => {
     if (raw === null || raw === undefined) return null;
-    const base = raw < threshold ? raw * mult : raw;
+    const base = raw < scaleThreshold ? raw * multiplier : raw;
     return applyRatio ? base * cnhRatio : base;
   };
 
-  const raw = {
+  const rawMap = {
     USD:
       useCnh && validRange("USD", sUsdCnh)
         ? sUsdCnh
-        : norm(sUsdCny, 0, 1, false),
-    EUR: norm(sina.fx_seurcny, 0, 1, useCnh),
-    GBP: norm(sina.fx_sgbpcny, 0, 1, useCnh),
-    HKD: norm(sina.fx_shkdcny, 0, 1, useCnh),
-    JPY: norm(sina.fx_sjpycny, 0.5, 100, useCnh),
-    KRW: norm(sina.fx_skrwcny, 0.05, 1000, useCnh),
+        : normalize(sUsdCny, 0, 1, false),
+    EUR: normalize(sina.fx_seurcny, 0, 1, useCnh),
+    GBP: normalize(sina.fx_sgbpcny, 0, 1, useCnh),
+    HKD: normalize(sina.fx_shkdcny, 0, 1, useCnh),
+    JPY: normalize(sina.fx_sjpycny, 0.5, 100, useCnh),
+    KRW: normalize(sina.fx_skrwcny, 0.05, 1000, useCnh),
   };
 
-  if (backup) {
-    const scale =
-      useCnh && validRange("USD", sUsdCnh) && backup.USD > 0
-        ? sUsdCnh / backup.USD
-        : 1;
-    for (const k of Object.keys(raw)) {
-      if (!validRange(k, raw[k]) && backup[k] !== null) {
-        const v = backup[k] * scale;
-        if (validRange(k, v)) raw[k] = v;
+  const needBackup = Object.keys(rawMap).some((k) => !validRange(k, rawMap[k]));
+  if (needBackup) {
+    const backup = await fetchBackupRates(ctx);
+    if (backup) {
+      const backupScale =
+        useCnh && validRange("USD", sUsdCnh) && backup.USD > 0
+          ? sUsdCnh / backup.USD
+          : 1;
+      for (const k of Object.keys(rawMap)) {
+        if (!validRange(k, rawMap[k]) && backup[k] !== null) {
+          const val = backup[k] * backupScale;
+          if (validRange(k, val)) rawMap[k] = val;
+        }
       }
     }
   }
 
-  const meta = [
-    ["USD", "🇺🇸 USD", "美元", true],
-    ["EUR", "🇪🇺 EUR", "欧元", false],
-    ["GBP", "🇬🇧 GBP", "英镑", false],
-    ["HKD", "🇭🇰 HKD", "港币", false],
-    ["JPY", "🇯🇵 100JPY", "100日元", false],
-    ["KRW", "🇰🇷 1000KRW", "1000韩元", false],
+  return [
+    {
+      code: "USD",
+      label: "🇺🇸 USD",
+      cnName: "美元",
+      isPrimary: true,
+      price: validRange("USD", rawMap.USD) ? rawMap.USD : null,
+    },
+    {
+      code: "EUR",
+      label: "🇪🇺 EUR",
+      cnName: "欧元",
+      isPrimary: false,
+      price: validRange("EUR", rawMap.EUR) ? rawMap.EUR : null,
+    },
+    {
+      code: "GBP",
+      label: "🇬🇧 GBP",
+      cnName: "英镑",
+      isPrimary: false,
+      price: validRange("GBP", rawMap.GBP) ? rawMap.GBP : null,
+    },
+    {
+      code: "HKD",
+      label: "🇭🇰 HKD",
+      cnName: "港币",
+      isPrimary: false,
+      price: validRange("HKD", rawMap.HKD) ? rawMap.HKD : null,
+    },
+    {
+      code: "JPY",
+      label: "🇯🇵 100JPY",
+      cnName: "100日元",
+      isPrimary: false,
+      price: validRange("JPY", rawMap.JPY) ? rawMap.JPY : null,
+    },
+    {
+      code: "KRW",
+      label: "🇰🇷 1000KRW",
+      cnName: "1000韩元",
+      isPrimary: false,
+      price: validRange("KRW", rawMap.KRW) ? rawMap.KRW : null,
+    },
   ];
-
-  return meta.map(([code, label, cnName, isPrimary]) => ({
-    code,
-    label,
-    cnName,
-    isPrimary,
-    price: validRange(code, raw[code]) ? raw[code] : null,
-  }));
 }
 
-// ==================== 多尺寸 UI ====================
+// ==================== 3. 多尺寸 UI 构建 ====================
 
 function buildHeader(theme, unitLabel, updateHM, compact) {
   return {
@@ -296,7 +346,38 @@ function buildHeader(theme, unitLabel, updateHM, compact) {
   };
 }
 
+// 小尺寸：单列紧凑 6 行
 function buildSmall(list, unitLabel, updateHM, theme, refreshMin) {
+  const rows = list.map((item) => ({
+    type: "stack",
+    direction: "row",
+    alignItems: "center",
+    height: 18,
+    padding: [0, 7, 0, 7],
+    borderRadius: 6,
+    backgroundColor: item.isPrimary ? theme.cardHighlightBg : theme.cardBg,
+    borderWidth: 0.5,
+    borderColor: theme.cardBorder,
+    children: [
+      {
+        type: "text",
+        text: item.label,
+        font: { size: 9.5, weight: "semibold" },
+        textColor: theme.sub,
+        minScale: 0.8,
+        lineLimit: 1,
+      },
+      { type: "spacer" },
+      {
+        type: "text",
+        text: priceText(item.price),
+        font: { size: 11, weight: "bold" },
+        textColor: item.isPrimary ? theme.primaryVal : theme.valText,
+        lineLimit: 1,
+      },
+    ],
+  }));
+
   return withRootBg(
     {
       type: "widget",
@@ -312,37 +393,7 @@ function buildSmall(list, unitLabel, updateHM, theme, refreshMin) {
           type: "stack",
           direction: "column",
           gap: 2.5,
-          children: list.map((item) => ({
-            type: "stack",
-            direction: "row",
-            alignItems: "center",
-            height: 18,
-            padding: [0, 7, 0, 7],
-            borderRadius: 6,
-            backgroundColor: item.isPrimary
-              ? theme.cardHighlightBg
-              : theme.cardBg,
-            borderWidth: 0.5,
-            borderColor: theme.cardBorder,
-            children: [
-              {
-                type: "text",
-                text: item.label,
-                font: { size: 9.5, weight: "semibold" },
-                textColor: theme.sub,
-                minScale: 0.8,
-                lineLimit: 1,
-              },
-              { type: "spacer" },
-              {
-                type: "text",
-                text: priceText(item.price),
-                font: { size: 11, weight: "bold" },
-                textColor: item.isPrimary ? theme.primaryVal : theme.valText,
-                lineLimit: 1,
-              },
-            ],
-          })),
+          children: rows,
         },
       ],
     },
@@ -350,6 +401,7 @@ function buildSmall(list, unitLabel, updateHM, theme, refreshMin) {
   );
 }
 
+// 中尺寸：3×2 Bento 半透明磁贴（精简掉百分比后放大标题与汇率字号）
 function buildMediumCard(item, theme) {
   return {
     type: "stack",
@@ -450,7 +502,45 @@ function buildMedium(list, unitLabel, updateHM, theme, refreshMin) {
   );
 }
 
+// 大尺寸：单列全宽 6 张卡片（国旗代码 + 中文名 + 大字汇率）
 function buildLarge(list, unitLabel, updateHM, theme, refreshMin) {
+  const rows = list.map((item) => ({
+    type: "stack",
+    direction: "row",
+    alignItems: "center",
+    height: 42,
+    padding: [0, 12, 0, 12],
+    borderRadius: 11,
+    backgroundColor: item.isPrimary ? theme.cardHighlightBg : theme.cardBg,
+    borderWidth: 0.5,
+    borderColor: theme.cardBorder,
+    children: [
+      {
+        type: "text",
+        text: item.label,
+        font: { size: 14, weight: "bold" },
+        textColor: theme.title,
+        lineLimit: 1,
+      },
+      { type: "spacer", length: 6 },
+      {
+        type: "text",
+        text: item.cnName,
+        font: { size: 11.5, weight: "medium" },
+        textColor: theme.muted,
+        lineLimit: 1,
+      },
+      { type: "spacer" },
+      {
+        type: "text",
+        text: priceText(item.price),
+        font: { size: 20, weight: "bold" },
+        textColor: item.isPrimary ? theme.primaryVal : theme.valText,
+        lineLimit: 1,
+      },
+    ],
+  }));
+
   return withRootBg(
     {
       type: "widget",
@@ -466,44 +556,7 @@ function buildLarge(list, unitLabel, updateHM, theme, refreshMin) {
           type: "stack",
           direction: "column",
           gap: 6,
-          children: list.map((item) => ({
-            type: "stack",
-            direction: "row",
-            alignItems: "center",
-            height: 42,
-            padding: [0, 12, 0, 12],
-            borderRadius: 11,
-            backgroundColor: item.isPrimary
-              ? theme.cardHighlightBg
-              : theme.cardBg,
-            borderWidth: 0.5,
-            borderColor: theme.cardBorder,
-            children: [
-              {
-                type: "text",
-                text: item.label,
-                font: { size: 14, weight: "bold" },
-                textColor: theme.title,
-                lineLimit: 1,
-              },
-              { type: "spacer", length: 6 },
-              {
-                type: "text",
-                text: item.cnName,
-                font: { size: 11.5, weight: "medium" },
-                textColor: theme.muted,
-                lineLimit: 1,
-              },
-              { type: "spacer" },
-              {
-                type: "text",
-                text: priceText(item.price),
-                font: { size: 20, weight: "bold" },
-                textColor: item.isPrimary ? theme.primaryVal : theme.valText,
-                lineLimit: 1,
-              },
-            ],
-          })),
+          children: rows,
         },
       ],
     },
@@ -511,6 +564,7 @@ function buildLarge(list, unitLabel, updateHM, theme, refreshMin) {
   );
 }
 
+// 锁屏小组件适配
 function buildAccessory(family, list, refreshMin) {
   const usd = plainRateText(list[0].price);
   const eur = plainRateText(list[1].price);
@@ -521,7 +575,11 @@ function buildAccessory(family, list, refreshMin) {
       type: "widget",
       refreshAfter: nextRefreshISO(refreshMin),
       children: [
-        { type: "text", text: `🇺🇸${usd} 🇪🇺${eur} 🇯🇵${jpy}`, font: { size: 12 } },
+        {
+          type: "text",
+          text: `🇺🇸${usd} 🇪🇺${eur} 🇯🇵${jpy}`,
+          font: { size: 12 },
+        },
       ],
     };
   }
@@ -532,9 +590,21 @@ function buildAccessory(family, list, refreshMin) {
       gap: 3,
       refreshAfter: nextRefreshISO(refreshMin),
       children: [
-        { type: "text", text: `🇺🇸 USD: ¥${usd}`, font: { size: 12, weight: "bold" } },
-        { type: "text", text: `🇪🇺 EUR: ¥${eur}`, font: { size: 12, weight: "bold" } },
-        { type: "text", text: `🇯🇵 100JPY: ¥${jpy}`, font: { size: 12, weight: "bold" } },
+        {
+          type: "text",
+          text: `🇺🇸 USD: ¥${usd}`,
+          font: { size: 12, weight: "bold" },
+        },
+        {
+          type: "text",
+          text: `🇪🇺 EUR: ¥${eur}`,
+          font: { size: 12, weight: "bold" },
+        },
+        {
+          type: "text",
+          text: `🇯🇵 100JPY: ¥${jpy}`,
+          font: { size: 12, weight: "bold" },
+        },
       ],
     };
   }
@@ -546,8 +616,17 @@ function buildAccessory(family, list, refreshMin) {
     gap: 2,
     refreshAfter: nextRefreshISO(refreshMin),
     children: [
-      { type: "image", src: "sf-symbol:dollarsign.circle", width: 18, height: 18 },
-      { type: "text", text: usd, font: { size: 11, weight: "bold" } },
+      {
+        type: "image",
+        src: "sf-symbol:dollarsign.circle",
+        width: 18,
+        height: 18,
+      },
+      {
+        type: "text",
+        text: usd,
+        font: { size: 11, weight: "bold" },
+      },
     ],
   };
 }
@@ -599,8 +678,9 @@ export default async function (ctx) {
 
   try {
     const list = await resolveAllRates(ctx, fxType);
-    if (!list.some((it) => it.price !== null)) {
-      return errorWidget("接口返回为空", theme);
+    const hasAny = list.some((it) => it.price !== null);
+    if (!hasAny) {
+      return errorWidget("汇率数据为空", theme);
     }
 
     if (
@@ -620,6 +700,7 @@ export default async function (ctx) {
     if (family === "systemLarge" || family === "systemExtraLarge") {
       return buildLarge(list, unitLabel, updateHM, theme, refreshMin);
     }
+
     return buildMedium(list, unitLabel, updateHM, theme, refreshMin);
   } catch (e) {
     const errMsg = e && e.message ? e.message : String(e);
@@ -627,4 +708,3 @@ export default async function (ctx) {
     return errorWidget(errMsg, theme);
   }
 }
-// === 脚本结束 ===
